@@ -8,7 +8,7 @@
 
 [Blender](https://blender.org) can be extended with python addons. 
 
-When an addonsreleased, it's developped to work with the current version of Blender.  
+When an addon is released, it's developed to work with the current version of Blender.  
 But over time as Blender releases new versions, the Blender API changes, leading to the addon to eventually breaking and stop working.
 
 Currently there's no native testing environment that:  
@@ -16,7 +16,7 @@ Currently there's no native testing environment that:
 * Used an industry standard of testing, i.e. `pytest`
 * Plugs into a continuous integration tool, i.e. Github Actions, Travis CI
 * Ability to test a passing addon against the nightly builds, to catch API breaks as close to when they happen
-* Code coverage of the addon. Used to assess comprehensivness of the tests.
+* Code coverage of the addon. Used to assess comprehensiveness of the tests.
 
 ## What does blender-addon-tester do
 
@@ -26,7 +26,7 @@ This python module allows command line `pytest`ing to be performed on different 
 - execute a series of tests, by default, located in the `tests` directory. These tests are written in the `pytest` format.  
 
 Once the addon has been completed and the tests have been written, they are checked in to github.   
-They can be run against a continous integration tool.   
+They can be run against a continuous integration tool.   
 There's currently support for both Github Actions and Travis CI.    
 
 ## Usage
@@ -47,12 +47,12 @@ Then it can be called from any script:
 ```
 
 Once called, it will  
-* Check to see if the version of blender is presnet in the cache location, if not it will download that version of blender and install it to the cache location, installing all the extra python modules required to enable pytest-ing and coverage.
+* Check to see if the version of blender is present in the cache location, if not it will download that version of blender and install it to the cache location, installing all the extra python modules required to enable pytest-ing and coverage.
 * It will install the addon to the version of blender
-* It will run all the tests, default `tests` directory, but this can be explictly set. \it will report a pass or failure.  This result is written to be capturable by CI tools.
-* It will also report to coverage of the test.  This coverage can be almalgamated across all versions to get a full idea of testing.
+* It will run all the tests, default `tests` directory, but this can be explicitly set. \it will report a pass or failure.  This result is written to be capturable by CI tools.
+* It will also report to coverage of the test.  This coverage can be amalgamated across all versions to get a full idea of testing.
 
-Online continuous integration and code coverage need to be setup explictly. 
+Online continuous integration and code coverage need to be setup explicitly. 
 
 ## pytest
 
@@ -90,12 +90,12 @@ tests/test_pytest.py:11: AssertionError
 
 ## Operational
 
-To see a working addon environment checkout this repo.  In the sub directory `examples\testing-fake-addon`, it contains a dummy addon that that can be sued to verify that the whole enviroment is setup correctly.
+To see a working addon environment checkout this repo.  In the sub directory `examples\testing-fake-addon`, it contains a dummy addon that can be used to verify that the whole environment is setup correctly.
 ```
 cd examples\testing-fake-addon
 test_addon_blender.py fake_addon 3.2
 ```
-However it is better to use this modile with an addon in a different repo.  Check out this repo for that example, [fake_addon](https://github.com/nangtani/blender-fake-addon)
+However it is better to use this module with an addon in a different repo.  Check out this repo for that example, [fake_addon](https://github.com/nangtani/blender-fake-addon)
 
 ## Projects using `blender-addon-tester`
 - [fake_addon](https://github.com/nangtani/blender-fake-addon)
@@ -107,7 +107,7 @@ However it is better to use this modile with an addon in a different repo.  Chec
 ### v0.10
 - Add support for 3.4
 - Add support for 3.5
-- Bumped all the guthub actions revs
+- Bumped all the github actions revs
 - Added support for github actions release
 
 ### v0.9
