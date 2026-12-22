@@ -1,10 +1,17 @@
 version: 2
 updates:
-  # The Python dependencies are not pinned, so only the actions need updates
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     groups:
       actions:
+        patterns: ['*']
+  # Only requirements-lint.txt has pinned versions, the other Python dependencies are not touched
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      lint:
         patterns: ['*']

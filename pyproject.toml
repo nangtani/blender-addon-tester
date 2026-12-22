@@ -1,3 +1,35 @@
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
+
+# The io_scene_obj example is a copy of an addon that shipped with Blender, so it is left as it came.
+# Pyflakes has no configuration, "make lint" and CI pass it the same files.
+
+[tool.black]
+# Some of this code runs inside Blender, and Blender 2.8x and 2.9x have Python 3.7
+target-version = ["py37"]
+extend-exclude = "/examples/testing-io_scene_obj/io_scene_obj/"
+
+[tool.ruff]
+target-version = "py37"
+extend-exclude = ["examples/testing-io_scene_obj/io_scene_obj"]
+
+[tool.ruff.lint]
+# Black decides the layout. Only add rules here that agree with it:
+# https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+extend-select = ["I"]
+
+[tool.ruff.lint.per-file-ignores]
+# These scripts report any failure to the caller through their exit code
+"blender_addon_tester/blender_load_pytest.py" = ["BLE001"]
+"examples/**" = ["BLE001"]
+"scripts/**" = ["BLE001"]
+
+[tool.mypy]
+check_untyped_defs = true
+exclude = "io_scene_obj/io_scene_obj/"
+
+[[tool.mypy.overrides]]
+# bpy and addon_helper only exist inside Blender, dmglib has no type information
+module = ["addon_helper", "bpy", "dmglib"]
+ignore_missing_imports = true

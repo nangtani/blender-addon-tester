@@ -103,6 +103,17 @@ However it is better to use this module with an addon in a different repo.  Chec
 - [ba_io_scene_obj](https://github.com/nangtani/ba_io_scene_obj)
 - [gmic-blender](https://github.com/myselfhimself/gmic-blender)
 
+## Code checks
+
+The code is formatted with `black`, and checked with `ruff`, `pyflakes` and `mypy`. CI runs the same checks:
+
+```
+pip install . -r requirements-lint.txt
+make lint
+```
+
+`make format` applies `black` and the fixes that `ruff` can make itself.
+
 ## Releases
 ### v0.12.2
 - A failed or stalled download is retried, on the other server first, #12

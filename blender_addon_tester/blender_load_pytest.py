@@ -3,8 +3,9 @@
 # run_blender_version_with_pytest_suite(override_test_file="my_load_test.py")
 
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
+
 try:
     import pytest
 except Exception as e:
@@ -12,13 +13,15 @@ except Exception as e:
     sys.exit(1)
 
 # Make sure to have BLENDER_ADDON_TO_TEST set as an environment variable first
-ADDON = os.environ.get("BLENDER_ADDON_TO_TEST", False)
+ADDON = os.environ.get("BLENDER_ADDON_TO_TEST")
 if not ADDON:
-    print("No addon to test was found in the 'BLENDER_ADDON_TO_TEST' environment variable. Exiting.")
+    print(
+        "No addon to test was found in the 'BLENDER_ADDON_TO_TEST' environment variable. Exiting."
+    )
     sys.exit(1)
 
 # Set any value to the BLENDER_ADDON_COVERAGE_REPORTING environment variable to enable it
-COVERAGE_REPORTING = os.environ.get("BLENDER_ADDON_COVERAGE_REPORTING", False)
+COVERAGE_REPORTING = os.environ.get("BLENDER_ADDON_COVERAGE_REPORTING")
 # The Pytest tests/ path can be overriden through the BLENDER_ADDON_TESTS_PATH environment variable
 default_tests_dir = Path(ADDON).parent.joinpath("tests")
 TESTS_PATH = os.environ.get("BLENDER_ADDON_TESTS_PATH", default_tests_dir.as_posix())
@@ -27,7 +30,7 @@ PYTEST_ARGS = os.environ.get("BLENDER_PYTEST_ARGS", "")
 
 try:
     sys.path.append(os.environ["LOCAL_PYTHONPATH"])
-    from addon_helper import zip_addon, change_addon_dir, install_addon, cleanup
+    from addon_helper import change_addon_dir, cleanup, install_addon, zip_addon
 except Exception as e:
     print(e)
     sys.exit(1)
@@ -39,6 +42,7 @@ if None == addon_helper:
 elif os.path.isdir(addon_helper):
     sys.path.append(addon_helper)
 
+
 class SetupPlugin:
     def __init__(self, addon):
         self.addon = addon
@@ -47,7 +51,7 @@ class SetupPlugin:
         self.zfile = None
 
     def pytest_configure(self, config):
-        (self.bpy_module, self.zfile) = zip_addon(self.addon, self.addon_dir)
+        self.bpy_module, self.zfile = zip_addon(self.addon, self.addon_dir)
         change_addon_dir(self.bpy_module, self.addon_dir)
         install_addon(self.bpy_module, self.zfile, self.addon_dir)
         config.cache.set("bpy_module", self.bpy_module)
@@ -59,9 +63,9 @@ class SetupPlugin:
 
 try:
     pytest_main_args = [TESTS_PATH, "-v", "-x"]
-    if COVERAGE_REPORTING is not False:
+    if COVERAGE_REPORTING is not None:
         pytest_main_args += ["--cov", "--cov-report", "term", "--cov-report", "xml"]
-        if not "" == PYTEST_ARGS:
+        if PYTEST_ARGS != "":
             pytest_main_args += [PYTEST_ARGS]
     exit_val = pytest.main(pytest_main_args, plugins=[SetupPlugin(ADDON)])
 except Exception as e:

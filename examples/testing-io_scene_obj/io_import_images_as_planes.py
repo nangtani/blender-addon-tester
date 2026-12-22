@@ -25,16 +25,17 @@ bl_info = {
     "blender": (2, 80, 0),
     "location": "File > Import > Images as Planes or Add > Mesh > Images as Planes",
     "description": "Imports images and creates planes with the appropriate aspect ratio. "
-                   "The images are mapped to the planes.",
+    "The images are mapped to the planes.",
     "warning": "",
     "doc_url": "{BLENDER_MANUAL_URL}/addons/import_export/images_as_planes.html",
-    "support": 'OFFICIAL',
+    "support": "OFFICIAL",
     "category": "Import-Export",
 }
+
 
 def register():
     print("Hello World")
 
 
-def unregister(): # pragma: no cover
-    print("Goodbye World") 
+def unregister():  # pragma: no cover
+    print("Goodbye World")
