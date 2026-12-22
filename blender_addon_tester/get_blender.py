@@ -276,10 +276,12 @@ def getBlender(blender_version, blender_zippath, nightly):
             print(f"Mounted {blender_zipfile}")
             osx_mounted_contents_parent = findMacOSContentsParentDirectory(mounted_dmg[0])
             print(f'Copying Blender out of mounted space from {osx_mounted_contents_parent} to {cache_dir}...')
-            shutil.rmtree(os.path.join(cache_dir, "Contents"), ignore_errors=True)
-            shutil.copytree(os.path.join(osx_mounted_contents_parent, "Contents"), os.path.join(cache_dir, "Contents"))
+            # Keep the .app bundle whole: macOS may refuse to run Blender from outside of it
+            app_dir = os.path.join(cache_dir, os.path.basename(osx_mounted_contents_parent))
+            shutil.rmtree(app_dir, ignore_errors=True)
+            shutil.copytree(osx_mounted_contents_parent, app_dir, symlinks=True)
         os.chdir(cache_dir)
-        zdir = os.path.join(cache_dir, "Contents")
+        zdir = os.path.join(app_dir, "Contents")
         print("DEBUG: zdir is:", zdir)
         print("DEBUG: is zdir a dir?", os.path.isdir(zdir))
     elif blender_zipfile.endswith("tar.bz2") or blender_zipfile.endswith("tar.gz") or blender_zipfile.endswith("tar.xz"):
@@ -363,6 +365,10 @@ def getBlender(blender_version, blender_zippath, nightly):
     shutil.rmtree("tests/__pycache__", ignore_errors=True)
 
     src = blender_archive
+    if is_osx_archive:
+        # Move the .app bundle that holds Contents/ into 'dst'
+        src = os.path.dirname(blender_archive)
+        os.mkdir(dst)
     print(f"Move {src} to {dst}")
     shutil.move(src, dst)
     # The archive is not needed again, and it is large

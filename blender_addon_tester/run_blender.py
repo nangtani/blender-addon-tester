@@ -16,11 +16,12 @@ def _run_blender_with_python_script(blender, blender_python_script):
     os.environ["LOCAL_PYTHONPATH"] = local_python
 
     cmd = f'{blender} -b --python "{blender_python_script}"'
-    print(f"Will run the following command: {cmd}")
+    print(f"Will run the following command: {cmd}", flush=True)
     result = int(os.system(cmd))
     if 0 == result:
         return 0
     else:
+        print(f"Blender run failed, os.system status: {result}")
         return 1
 
 def test_exisiting_addons(blender_revision, addon_path, blender):
@@ -84,7 +85,7 @@ def run_blender_version_for_addon_with_pytest_suite(addon_path, blender_revision
         ext = ""
 
     if "darwin" == sys.platform:
-        blender_executable_root = f"{downloaded_blender_dir}/MacOS/*lender"
+        blender_executable_root = f"{downloaded_blender_dir}/*lender.app/Contents/MacOS/*lender"
     else:
         blender_executable_root = f"{downloaded_blender_dir}/blender{ext}"
 

@@ -1,4 +1,8 @@
+import contextlib
 import hashlib
+import os
+import sys
+import types
 
 import pytest
 import requests
@@ -135,3 +139,25 @@ def test_download_http_error(web, tmp_path):
     with pytest.raises(requests.HTTPError):
         get_blender._download(f"{NLUUG}Blender4.5/blender-4.5.18-linux-x64.tar.xz", str(tmp_path / "x"))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_macos_app_bundle_is_kept_whole(tmp_path, monkeypatch):
+    """ macOS can only run Blender from inside its .app bundle """
+    contents = tmp_path / "volume" / "Blender.app" / "Contents"
+    python = contents / "Resources" / "4.5" / "python" / "bin" / "python3.11"
+    for file in (contents / "MacOS" / "Blender", python):
+        file.parent.mkdir(parents=True)
+        file.touch()
+
+    @contextlib.contextmanager
+    def attached(path):
+        yield [str(tmp_path / "volume")]
+
+    monkeypatch.setitem(sys.modules, "dmglib", types.SimpleNamespace(attachedDiskImage=attached))
+    monkeypatch.setattr(get_blender, "_download", lambda url, filename: open(filename, "w").close())
+    monkeypatch.setattr(get_blender.subprocess, "run", lambda cmd, check: None)
+    monkeypatch.setenv("BLENDER_CACHE", str(tmp_path / "cache"))
+
+    dst = get_blender.getBlender("4.5.18", f"{NLUUG}Blender4.5/blender-4.5.18-macos-arm64.dmg", False)
+    assert os.listdir(tmp_path / "cache") == ["blender-4.5.18"]
+    assert os.path.isfile(os.path.join(dst, "Blender.app", "Contents", "MacOS", "Blender"))
