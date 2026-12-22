@@ -33,6 +33,10 @@ ARCHIVE_EXTENSIONS = {
 }
 
 
+class ChecksumError(Exception):
+    pass
+
+
 def _normalise_platform(platform):
     if platform in ("win32", "win64", "cygwin"):
         return "windows"
@@ -166,6 +170,25 @@ def _expected_sha256(url):
 
 
 def _download(url, filename):
+    """ Downloads a Blender archive, trying the other release server when a download fails """
+    urls = [url]
+    for release_url in RELEASE_URLS:
+        if url.startswith(release_url):
+            urls += [other + url[len(release_url):] for other in RELEASE_URLS if other != release_url]
+    # One more try each, for a server that only failed for a moment
+    urls += urls
+
+    first_error = None
+    for candidate in urls:
+        try:
+            return _download_once(candidate, filename)
+        except (requests.RequestException, ChecksumError) as e:
+            print(f"Download of {candidate} failed: {e}")
+            first_error = first_error or e
+    raise first_error
+
+
+def _download_once(url, filename):
     """ Downloads to a temporary name first, so that a failed download is never mistaken for a good one """
     print(f"Downloading {url}")
     partial = f"{filename}.part"
@@ -182,7 +205,7 @@ def _download(url, filename):
         print(f"No checksum is published for {filename}, skipping the check")
     elif expected != sha256.hexdigest():
         os.remove(partial)
-        raise Exception(f"Checksum mismatch for {url}: expected {expected}, got {sha256.hexdigest()}")
+        raise ChecksumError(f"Checksum mismatch for {url}: expected {expected}, got {sha256.hexdigest()}")
     os.replace(partial, filename)
 
 
