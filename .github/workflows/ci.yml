@@ -59,12 +59,12 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         blender-version: ['4.5', '5.2', '5.3']
-    env:
+    env: &blender-env
       BLENDER_CACHE: ${{ github.workspace }}/.blender_releases_cache
       BLENDER_VERSION: ${{ matrix.blender-version }}
-    steps:
+    steps: &blender-steps
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -114,6 +114,21 @@ jobs:
           name: coverage-${{ matrix.os }}-${{ matrix.blender-version }}
           path: examples/testing-fake-addon/coverage.xml
           if-no-files-found: error
+
+  # Kept apart from the job above because GitHub sometimes has no free Mac to run it.
+  # A failure here still shows on the run, but the release does not wait for it.
+  blender-macos:
+    name: Blender ${{ matrix.blender-version }} on ${{ matrix.os }}
+    needs: [package]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        blender-version: ['4.5', '5.2', '5.3']
+    env: *blender-env
+    steps: *blender-steps
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

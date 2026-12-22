@@ -104,6 +104,9 @@ However it is better to use this module with an addon in a different repo.  Chec
 - [gmic-blender](https://github.com/myselfhimself/gmic-blender)
 
 ## Releases
+### v0.12.2
+- A failed or stalled download is retried, on the other server first, #12
+
 ### v0.12.1
 - Fixed pytest not being installed into Blender on a clean machine, #37
 - The newest patch release is now used, i.e. 4.5.18 and not 4.5.9

@@ -135,6 +135,13 @@ def test_download_checks_sha256(web, tmp_path, good):
         assert list(tmp_path.iterdir()) == []
 
 
+def test_download_falls_back_to_the_other_server(web, tmp_path):
+    name = "blender-4.5.18-linux-x64.tar.xz"
+    web[f"{BLENDER_ORG}Blender4.5/{name}"] = b"archive"
+    get_blender._download(f"{NLUUG}Blender4.5/{name}", str(tmp_path / name))
+    assert (tmp_path / name).read_bytes() == b"archive"
+
+
 def test_download_http_error(web, tmp_path):
     with pytest.raises(requests.HTTPError):
         get_blender._download(f"{NLUUG}Blender4.5/blender-4.5.18-linux-x64.tar.xz", str(tmp_path / "x"))
