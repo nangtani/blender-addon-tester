@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+  workflow_call: # Used by weekly.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install . pytest
+      - run: python -m pytest tests
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install build
+      - run: python -m build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  blender:
+    name: Blender ${{ matrix.blender-version }} on ${{ matrix.os }}
+    needs: [package]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        blender-version: ['4.5', '5.2', '5.3']
+    env:
+      BLENDER_CACHE: ${{ github.workspace }}/.blender_releases_cache
+      BLENDER_VERSION: ${{ matrix.blender-version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      # The built wheel is tested, not the checkout, so that packaging faults are caught
+      - run: pip install dist/*.whl
+      - name: Find the newest patch release
+        id: blender
+        run: |
+          python -c "
+          import os
+          from blender_addon_tester import get_blender
+          url, _ = get_blender.getSuffix(os.environ['BLENDER_VERSION'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('version=' + get_blender.get_cache_version(url), file=f)
+          "
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.BLENDER_CACHE }}
+          key: blender-${{ steps.blender.outputs.version }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('blender_addon_tester/*requirements.txt') }}
+      - name: Test an addon directory
+        working-directory: examples/testing-fake-addon
+        run: python test_addon_blender.py fake_addon "$BLENDER_VERSION"
+      - name: Test with a custom load script and coverage
+        working-directory: examples/testing-fake-addon
+        run: python test_addon_blender_advanced.py fake_addon "$BLENDER_VERSION"
+      - name: Test a zipped addon
+        working-directory: examples/testing-fake-addon
+        run: python test_addon_blender_prezipped_addon.py fake_addon "$BLENDER_VERSION"
+      - name: Test a larger addon
+        working-directory: examples/testing-io_scene_obj
+        run: python test_addon_blender.py io_scene_obj "$BLENDER_VERSION"
+      - name: Test a single file addon
+        working-directory: examples/testing-io_scene_obj
+        run: python test_addon_blender.py io_import_images_as_planes.py "$BLENDER_VERSION"
+      - name: Test with absolute paths
+        working-directory: ${{ runner.temp }}
+        run: |
+          examples="$GITHUB_WORKSPACE/examples/testing-fake-addon"
+          python "$examples/test_addon_blender.py" "$examples/fake_addon" "$BLENDER_VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.os }}-${{ matrix.blender-version }}
+          path: examples/testing-fake-addon/coverage.xml
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [unit, package, blender]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the package version
+        run: grep -qxF "__version__ = \"${GITHUB_REF_NAME#v}\"" blender_addon_tester/version.py
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
