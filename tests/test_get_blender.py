@@ -48,7 +48,7 @@ class Response:
 
 @pytest.fixture
 def web(monkeypatch):
-    """ Fake web: a dict of url to page content. Every other url is a 404. """
+    """Fake web: a dict of url to page content. Every other url is a 404."""
     pages = {}
     requested = []
 
@@ -88,11 +88,20 @@ def test_exact_version(web):
 
 
 def test_letter_release_and_old_names(web):
-    names = ["blender-2.82a-macOS.dmg", "blender-2.82-macOS.dmg", "blender-2.82a-windows32.zip", "blender-2.82a-windows64.zip"]
+    names = [
+        "blender-2.82a-macOS.dmg",
+        "blender-2.82-macOS.dmg",
+        "blender-2.82a-windows32.zip",
+        "blender-2.82a-windows64.zip",
+    ]
     web[f"{NLUUG}Blender2.82/"] = listing(names)
     # There is no ARM build this old, macOS can run the Intel one
-    assert get_blender.getSuffix("2.82", "darwin", "arm64")[0].endswith("/blender-2.82a-macOS.dmg")
-    assert get_blender.getSuffix("2.82", "win64")[0].endswith("/blender-2.82a-windows64.zip")
+    assert get_blender.getSuffix("2.82", "darwin", "arm64")[0].endswith(
+        "/blender-2.82a-macOS.dmg"
+    )
+    assert get_blender.getSuffix("2.82", "win64")[0].endswith(
+        "/blender-2.82a-windows64.zip"
+    )
 
 
 def test_falls_back_to_blender_org(web):
@@ -104,7 +113,10 @@ def test_daily_build(web):
     link = "https://cdn.builder.blender.org/download/daily/blender-9.9.0-alpha+main.0123456789ab-linux.x86_64-release.tar.xz"
     web[get_blender.DAILY_URL] = listing([link + ".sha256", link])
     assert get_blender.getSuffix("9.9", "linux")[0] == link
-    assert get_blender.get_cache_version(link) == "9.9.0-alpha+main.0123456789ab-linux.x86_64-release"
+    assert (
+        get_blender.get_cache_version(link)
+        == "9.9.0-alpha+main.0123456789ab-linux.x86_64-release"
+    )
 
 
 def test_cache_version_of_a_release():
@@ -144,12 +156,14 @@ def test_download_falls_back_to_the_other_server(web, tmp_path):
 
 def test_download_http_error(web, tmp_path):
     with pytest.raises(requests.HTTPError):
-        get_blender._download(f"{NLUUG}Blender4.5/blender-4.5.18-linux-x64.tar.xz", str(tmp_path / "x"))
+        get_blender._download(
+            f"{NLUUG}Blender4.5/blender-4.5.18-linux-x64.tar.xz", str(tmp_path / "x")
+        )
     assert list(tmp_path.iterdir()) == []
 
 
 def test_macos_app_bundle_is_kept_whole(tmp_path, monkeypatch):
-    """ macOS can only run Blender from inside its .app bundle """
+    """macOS can only run Blender from inside its .app bundle"""
     contents = tmp_path / "volume" / "Blender.app" / "Contents"
     python = contents / "Resources" / "4.5" / "python" / "bin" / "python3.11"
     for file in (contents / "MacOS" / "Blender", python):
@@ -160,11 +174,19 @@ def test_macos_app_bundle_is_kept_whole(tmp_path, monkeypatch):
     def attached(path):
         yield [str(tmp_path / "volume")]
 
-    monkeypatch.setitem(sys.modules, "dmglib", types.SimpleNamespace(attachedDiskImage=attached))
-    monkeypatch.setattr(get_blender, "_download", lambda url, filename: open(filename, "w").close())
+    monkeypatch.setitem(
+        sys.modules, "dmglib", types.SimpleNamespace(attachedDiskImage=attached)
+    )
+    monkeypatch.setattr(
+        get_blender, "_download", lambda url, filename: open(filename, "w").close()
+    )
     monkeypatch.setattr(get_blender.subprocess, "run", lambda cmd, check: None)
     monkeypatch.setenv("BLENDER_CACHE", str(tmp_path / "cache"))
 
-    dst = get_blender.getBlender("4.5.18", f"{NLUUG}Blender4.5/blender-4.5.18-macos-arm64.dmg", False)
+    dst = get_blender.getBlender(
+        "4.5.18", f"{NLUUG}Blender4.5/blender-4.5.18-macos-arm64.dmg", False
+    )
     assert os.listdir(tmp_path / "cache") == ["blender-4.5.18"]
-    assert os.path.isfile(os.path.join(dst, "Blender.app", "Contents", "MacOS", "Blender"))
+    assert os.path.isfile(
+        os.path.join(dst, "Blender.app", "Contents", "MacOS", "Blender")
+    )
