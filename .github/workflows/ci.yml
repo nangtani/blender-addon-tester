@@ -8,6 +8,11 @@ on:
   workflow_dispatch:
   workflow_call: # Used by weekly.yml
 
+# A new push to a pull request replaces the run in progress
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
