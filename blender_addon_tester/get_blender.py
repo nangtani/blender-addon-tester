@@ -1,86 +1,200 @@
+import hashlib
 import os
-import stat
-import sys
-import shutil
-import subprocess
-import zipfile
-import tarfile
-import requests
+import platform as platform_module
 import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import zipfile
 from glob import glob
+from urllib.parse import urljoin
+
+import requests
 from bs4 import BeautifulSoup
-from distutils.dir_util import copy_tree
 
 CURRENT_MODULE_DIRECTORY = os.path.abspath(os.path.dirname(__file__))
 
-def getSuffix(blender_version, platform=None):
-    
-    if platform is None:
-        platform = sys.platform
-    print(platform)
-    
-    if "win32" == platform or "win64" == platform or "cygwin" == platform:
-        machine = "windows"
-        ext = "zip"
-    elif "darwin" == platform:
-        #machine = "(macOS|OSX)"
-        machine = "(macOS|darwin)"
-        ext = "(dmg|zip|tar\.gz)"
+# Stable releases, tried in order
+RELEASE_URLS = [
+    "https://ftp.nluug.nl/pub/graphics/blender/release/",
+    "https://download.blender.org/release/",
+]
+# Daily builds, only used when no stable release matches
+DAILY_URL = "https://builder.blender.org/download/daily/"
+
+REQUEST_TIMEOUT = 60
+
+ARCHIVE_EXTENSIONS = {
+    "windows": (".zip",),
+    "macos": (".dmg", ".zip", ".tar.gz"),
+    "linux": (".tar.xz", ".tar.gz", ".tar.bz2"),
+}
+
+
+def _normalise_platform(platform):
+    if platform in ("win32", "win64", "cygwin"):
+        return "windows"
+    if platform == "darwin":
+        return "macos"
+    return "linux"
+
+
+def _normalise_machine(machine):
+    if machine.lower() in ("arm64", "aarch64"):
+        return "arm64"
+    return "x64"
+
+
+def _version_key(version):
+    """ Sort key for a Blender version, so that 4.5.18 is newer than 4.5.9, and 2.82a newer than 2.82 """
+    numbers, letter = re.match(r"([\d.]+)([a-z]?)", version).groups()
+    return tuple(int(n) for n in numbers.strip(".").split(".")), letter
+
+
+def _version_matches(version, requested):
+    """ True if 'version' is 'requested' or one of its patch releases. 4.5.1 does not match 4.5.18 """
+    return re.match(re.escape(requested) + r"([a-z]?$|\.)", version) is not None
+
+
+def _parse_archive_name(filename):
+    """ Returns the (version, platform, machine) of a Blender archive file name, or None if it is not one """
+    g = re.match(r"blender-(\d+\.\d+(?:\.\d+)?[a-z]?)[-+](.+)", filename)
+    if not g:
+        return None
+    version, rest = g.group(1), g.group(2).lower()
+
+    if "windows" in rest:
+        platform = "windows"
+    elif "macos" in rest or "darwin" in rest or "osx" in rest:
+        platform = "macos"
+    elif "linux" in rest:
+        platform = "linux"
     else:
-        machine = "linux"
-        ext = "tar.(xz|gz|bz2)"
-    
-    
-    g = re.search(f"\d\.\d+", blender_version)
-    if g:
-        rev = g.group(0)
+        return None
+
+    if not rest.endswith(ARCHIVE_EXTENSIONS[platform]):
+        return None
+    if re.search(r"windows32|i686|i386", rest):
+        machine = "x86"
+    elif re.search(r"arm64|aarch64", rest):
+        machine = "arm64"
     else:
+        machine = "x64"
+    return version, platform, machine
+
+
+def _select_archive(links, blender_version, platform, machine):
+    """ Returns the newest link that matches, or None """
+    # Windows and macOS on ARM can run x64 builds, for the versions that have no ARM build
+    machines = [machine]
+    if machine == "arm64" and platform != "linux":
+        machines.append("x64")
+
+    candidates = []
+    for link in links:
+        parsed = _parse_archive_name(link.split("/")[-1])
+        if not parsed:
+            continue
+        version, link_platform, link_machine = parsed
+        if link_platform == platform and link_machine in machines and _version_matches(version, blender_version):
+            candidates.append((_version_key(version), -machines.index(link_machine), link))
+    if not candidates:
+        return None
+    return max(candidates)[2]
+
+
+def _fetch_links(url):
+    page = requests.get(url, timeout=REQUEST_TIMEOUT)
+    page.raise_for_status()
+    soup = BeautifulSoup(page.text, features="html.parser")
+    return [urljoin(url, a["href"]) for a in soup.find_all("a", href=True)]
+
+
+def getSuffix(blender_version, platform=None, machine=None):
+    """ Finds the newest Blender archive for 'blender_version'
+
+    :param blender_version: A series such as "4.5", or an exact version such as "4.5.3"
+    :param platform: As given by sys.platform. Default: the current platform
+    :param machine: As given by platform.machine(). Default: the current machine, or x64 for another platform
+    :return: (url, nightly) tuple
+    """
+    if machine is None:
+        machine = platform_module.machine() if platform in (None, sys.platform) else "x64"
+    machine = _normalise_machine(machine)
+    platform = _normalise_platform(platform or sys.platform)
+
+    g = re.search(r"\d+\.\d+", blender_version)
+    if not g:
         raise RuntimeError(f"Blender version cannot be guessed in the following string: {blender_version}")
-        
-    urls = [
-        f"https://ftp.nluug.nl/pub/graphics/blender/release/Blender{rev}",
-        "https://builder.blender.org/download/daily",
-    ]
-    blender_zippath = None
-    nightly = False
-    release_file_found = False
-    versions_found = []
-    version_to_link = {}
+    rev = g.group(0)
 
+    urls = [f"{url}Blender{rev}/" for url in RELEASE_URLS] + [DAILY_URL]
+    problems = []
     for url in urls:
-        if release_file_found:
-            break
-
         print(f"FETCHING RELEASES FROM: {url}")
-        page = requests.get(url)
-        data = page.text
-        soup = BeautifulSoup(data, features="html.parser")
+        try:
+            links = _fetch_links(url)
+        except requests.RequestException as e:
+            print(f"Could not read {url}: {e}")
+            problems.append(f"{url}: {e}")
+            continue
+        link = _select_archive(links, blender_version, platform, machine)
+        if link:
+            return link, False
+        problems.append(f"{url}: no match")
 
-        blender_version_suffix = ""
-        for link in soup.find_all("a"):
-            x = str(link.get("href"))
-            #print(x)   
-            if re.search('blender', x) and re.search(machine, x) and re.search(f"{ext}$", x):
-                g = re.search(f"blender-(.+)", x)         
-                if g:
-                    version_found = g.group(1).split("-")[0]
-                    if version_found.startswith(blender_version) and not version_found in versions_found:
-                        if x.startswith("http"):
-                            download_url = f"{x}"
-                        else:
-                            download_url = f"{url}/{x}"
+    details = "\n\t".join(problems)
+    raise Exception(f"Unable to find Blender {blender_version} for {platform} {machine}:\n\t{details}")
 
-                        versions_found.append(version_found)
-                        version_to_link[version_found] = download_url
 
-    version = sorted(versions_found, reverse=True)[0]
-    blender_zippath = version_to_link[version]
+def _expected_sha256(url):
+    """ Returns the checksum published next to a release archive, or None if there is not one """
+    folder, filename = url.rsplit("/", 1)
+    version = _parse_archive_name(filename)[0]
+    try:
+        r = requests.get(f"{folder}/blender-{version}.sha256", timeout=REQUEST_TIMEOUT)
+        r.raise_for_status()
+    except requests.RequestException:
+        return None
+    for line in r.text.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1].lstrip("*") == filename:
+            return fields[0].lower()
+    return None
 
-    if None == blender_zippath:
-        #print(soup)
-        raise Exception(f"Unable to find {blender_version} in nightlies, here is what is available {versions_found}")
-    
-    return blender_zippath, nightly
+
+def _download(url, filename):
+    """ Downloads to a temporary name first, so that a failed download is never mistaken for a good one """
+    print(f"Downloading {url}")
+    partial = f"{filename}.part"
+    sha256 = hashlib.sha256()
+    with requests.get(url, stream=True, timeout=REQUEST_TIMEOUT) as r:
+        r.raise_for_status()
+        with open(partial, "wb") as f:
+            for chunk in r.iter_content(chunk_size=1024 * 1024):
+                f.write(chunk)
+                sha256.update(chunk)
+
+    expected = _expected_sha256(url)
+    if expected is None:
+        print(f"No checksum is published for {filename}, skipping the check")
+    elif expected != sha256.hexdigest():
+        os.remove(partial)
+        raise Exception(f"Checksum mismatch for {url}: expected {expected}, got {sha256.hexdigest()}")
+    os.replace(partial, filename)
+
+
+def get_cache_version(url):
+    """ Returns the exact version to name the cache directory after, so that "4.5" picks up new patch releases.
+    Daily builds share a version number, so their whole archive name is used.
+    """
+    filename = url.split("/")[-1]
+    if url.startswith(tuple(RELEASE_URLS)):
+        return _parse_archive_name(filename)[0]
+    return re.sub(r"^blender-|\.(zip|dmg|tar\.\w+)$", "", filename)
+
 
 def findMacOSContentsParentDirectory(starting_path):
     cwd = os.getcwd()
@@ -101,7 +215,7 @@ def findMacOSContentsParentDirectory(starting_path):
             pass
     
     if not osx_mounted_contents_parent:
-        print(f"Error, could not find some [bB]lender.app/Contents directory in downloaded {blender_zipfile} dmg archive")
+        print(f"Error, could not find some [bB]lender.app/Contents directory in downloaded dmg archive, under {starting_path}")
         exit(1)
 
     os.chdir(cwd)
@@ -146,15 +260,10 @@ def getBlender(blender_version, blender_zippath, nightly):
 
     blender_zipfile = blender_zippath.split("/")[-1]
 
-    files = glob(blender_zipfile)
-
     is_osx_archive = False
 
-    if 0 == len(files):
-        if not os.path.exists(blender_zipfile):
-            r = requests.get(blender_zippath, stream=True)
-            print(f"Downloading {blender_zippath}")
-            open(blender_zipfile, "wb").write(r.content)
+    if not os.path.exists(blender_zipfile):
+        _download(blender_zippath, blender_zipfile)
 
     if blender_zipfile.endswith("zip"):
         z = zipfile.ZipFile(blender_zipfile, "r")
@@ -167,7 +276,8 @@ def getBlender(blender_version, blender_zippath, nightly):
             print(f"Mounted {blender_zipfile}")
             osx_mounted_contents_parent = findMacOSContentsParentDirectory(mounted_dmg[0])
             print(f'Copying Blender out of mounted space from {osx_mounted_contents_parent} to {cache_dir}...')
-            copy_tree(osx_mounted_contents_parent, cache_dir)
+            shutil.rmtree(os.path.join(cache_dir, "Contents"), ignore_errors=True)
+            shutil.copytree(os.path.join(osx_mounted_contents_parent, "Contents"), os.path.join(cache_dir, "Contents"))
         os.chdir(cache_dir)
         zdir = os.path.join(cache_dir, "Contents")
         print("DEBUG: zdir is:", zdir)
@@ -177,11 +287,11 @@ def getBlender(blender_version, blender_zippath, nightly):
         zfiles = z.getnames()
         zdir = zfiles[0].split("/")[0]
     else:
-        print("Error, unknown archive extension: {blender_zipfile}. Will not extract it.}")
+        print(f"Error, unknown archive extension: {blender_zipfile}. Will not extract it.")
         exit(1)
 
-    if not os.path.isdir(zdir):
-        # OSX directories are not always recognized by os.path.isdir, so skipping OSX situations here
+    if not is_osx_archive:
+        # Always unpack, a directory left by an interrupted run may be incomplete
         print(f"Unpacking {blender_zipfile}")
         z.extractall()
         z.close()
@@ -192,7 +302,7 @@ def getBlender(blender_version, blender_zippath, nightly):
         # https://ftp.nluug.nl/pub/graphics/blender/release/Blender2.78/blender-2.78c-OSX_10.6-x86_64.zip
         # https://download.blender.org/release/Blender2.79/blender-2.79-macOS-10.6.tar.gz
         for zfile in zfiles:
-            if re.search(".*OSX.*|.lender\.app", zfile):
+            if re.search(r".*OSX.*|.lender\.app", zfile):
                 print("Detected old-style type of MacOSX release: a .zip/.tar.gz archive (instead of .dmg) containing a directory.")
                 is_osx_archive = True
                 print("CWD IS:", os.getcwd())
@@ -216,7 +326,7 @@ def getBlender(blender_version, blender_zippath, nightly):
             executable_path = executable_path[0]
             print("Blender MacOS executable found at:", executable_path)
             print("Adding executable rights to MacOS blender binary file")
-            os.chmod(executable_path, stat.S_IXOTH | stat.S_IXGRP | stat.S_IXUSR)
+            os.chmod(executable_path, os.stat(executable_path).st_mode | stat.S_IXOTH | stat.S_IXGRP | stat.S_IXUSR)
         else:
             print("Error, Blender MacOS executable not found in directory:", expected_executable_dir, "glob result:", executable_path, "files in target directory:", os.listdir(expected_executable_dir))
             exit(1)
@@ -228,7 +338,7 @@ def getBlender(blender_version, blender_zippath, nightly):
 
     python = None
     for zfile in zfiles:
-        if re.search("bin/python.exe", zfile) or re.search("bin/python\d.\dm?", zfile):
+        if re.search("bin/python.exe", zfile) or re.search(r"bin/python\d\.\d+m?$", zfile):
             python = os.path.realpath(zfile)
             print(f"Blender's bundled python executable was found: {python}")
             print("Adding executable rights to blender bundled python binary file")
@@ -238,21 +348,25 @@ def getBlender(blender_version, blender_zippath, nightly):
         print("ERROR, Blender's bundled python executable could not be found within Blender's files")
         exit(1)
 
-    cmd = f"{python} -m ensurepip"
-    os.system(cmd)
-
-    cmd = f"{python} -m pip install -U pip"
-    os.system(cmd)
-
-    cmd = f"{python} -m pip install --upgrade -r {CURRENT_MODULE_DIRECTORY}/blender_requirements.txt -r {CURRENT_MODULE_DIRECTORY}/requirements.txt"
-    os.system(cmd)
-
+    # A failure here must stop the run: 'dst' is only created once Blender is ready to be used
+    subprocess.run([python, "-m", "ensurepip"], check=True)
+    subprocess.run([python, "-m", "pip", "install", "-U", "pip"], check=True)
+    subprocess.run(
+        [
+            python, "-m", "pip", "install", "--upgrade",
+            "-r", os.path.join(CURRENT_MODULE_DIRECTORY, "blender_requirements.txt"),
+            "-r", os.path.join(CURRENT_MODULE_DIRECTORY, "requirements.txt"),
+        ],
+        check=True,
+    )
 
     shutil.rmtree("tests/__pycache__", ignore_errors=True)
 
     src = blender_archive
     print(f"Move {src} to {dst}")
     shutil.move(src, dst)
+    # The archive is not needed again, and it is large
+    os.remove(blender_zipfile)
     os.chdir(cwd)
 
     return dst
@@ -263,7 +377,7 @@ def get_blender_from_suffix(blender_version):
 
     blender_zipfile, nightly = getSuffix(blender_version)
 
-    return getBlender(blender_version, blender_zipfile, nightly)
+    return getBlender(get_cache_version(blender_zipfile), blender_zipfile, nightly)
 
 
 if __name__ == "__main__":

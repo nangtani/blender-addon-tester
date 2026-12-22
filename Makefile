@@ -1,7 +1,7 @@
 dist:
 	rm -rf MANIFEST 
-	rm -rf CHANGELOG.txt
-	python setup.py sdist
+	rm -rf CHANGELOG.txt build/ dist/ *.egg-info
+	python -m build
 
 GIT_TAG?=0.10.0
 VERSION_FILE?=`find . -name version.py`

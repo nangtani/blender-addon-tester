@@ -26,7 +26,7 @@ def clean_file(filename):
     for line in lines:
         if unique_blender:
             line2 = line
-            if re.search("^\s+else", line) and re.search("else bpy.app.version", line):
+            if re.search(r"^\s+else", line) and re.search("else bpy.app.version", line):
                 active_print0 = not (active_print0)
                 line2 = "\n"
 
@@ -35,7 +35,7 @@ def clean_file(filename):
                 trim_code = False
                 line2 = "\n"
 
-            h = re.search("^\s+[el]?if \((\d+), (\d+), (\d+)\) < bpy.app.version", line)
+            h = re.search(r"^\s+[el]?if \((\d+), (\d+), (\d+)\) < bpy.app.version", line)
             if h:
                 current_blender_rev = (
                     int(h.group(1)),
