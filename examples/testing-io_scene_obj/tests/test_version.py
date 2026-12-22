@@ -1,5 +1,5 @@
 import pytest
-from addon_helper import get_version, get_bl_version
+from addon_helper import get_bl_version, get_version
 
 
 @pytest.fixture
@@ -20,4 +20,4 @@ def test_versionID_pass(bpy_module):
 def test_versionID_fail(bpy_module):
     expect_version = (0, 1, 1)
     return_version = get_version(bpy_module)
-    assert not expect_version == return_version
+    assert expect_version != return_version

@@ -1,0 +1,6 @@
+# Pinned so that a new release of a tool cannot fail CI on its own, Dependabot updates them
+black==26.12.0
+mypy==2.5.0
+pyflakes==4.1.0
+ruff==0.17.8
+types-requests==2.33.0.20261030

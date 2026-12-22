@@ -53,7 +53,10 @@ def _normalise_machine(machine):
 
 def _version_key(version):
     """Sort key for a Blender version, so that 4.5.18 is newer than 4.5.9, and 2.82a newer than 2.82"""
-    numbers, letter = re.match(r"([\d.]+)([a-z]?)", version).groups()
+    g = re.match(r"([\d.]+)([a-z]?)", version)
+    if not g:
+        raise ValueError(f"Not a Blender version: {version}")
+    numbers, letter = g.groups()
     return tuple(int(n) for n in numbers.strip(".").split(".")), letter
 
 
@@ -119,7 +122,7 @@ def _fetch_links(url):
     page = requests.get(url, timeout=REQUEST_TIMEOUT)
     page.raise_for_status()
     soup = BeautifulSoup(page.text, features="html.parser")
-    return [urljoin(url, a["href"]) for a in soup.find_all("a", href=True)]
+    return [urljoin(url, str(a["href"])) for a in soup.find_all("a", href=True)]
 
 
 def getSuffix(blender_version, platform=None, machine=None):
@@ -160,7 +163,7 @@ def getSuffix(blender_version, platform=None, machine=None):
         problems.append(f"{url}: no match")
 
     details = "\n\t".join(problems)
-    raise Exception(
+    raise RuntimeError(
         f"Unable to find Blender {blender_version} for {platform} {machine}:\n\t{details}"
     )
 
@@ -194,14 +197,14 @@ def _download(url, filename):
     # One more try each, for a server that only failed for a moment
     urls += urls
 
-    first_error = None
+    errors = []
     for candidate in urls:
         try:
             return _download_once(candidate, filename)
         except (requests.RequestException, ChecksumError) as e:
             print(f"Download of {candidate} failed: {e}")
-            first_error = first_error or e
-    raise first_error
+            errors.append(e)
+    raise errors[0]
 
 
 def _download_once(url, filename):
@@ -251,17 +254,12 @@ def findMacOSContentsParentDirectory(starting_path):
             )
             print("Contents of Contents/:", os.listdir(root))
             break
-        path = root.split(os.sep)
-        # print((len(path) - 1) * '---', os.path.basename(root))
-        for file in files:
-            # print(len(path) * '---', file)
-            pass
 
     if not osx_mounted_contents_parent:
         print(
             f"Error, could not find some [bB]lender.app/Contents directory in downloaded dmg archive, under {starting_path}"
         )
-        exit(1)
+        sys.exit(1)
 
     os.chdir(cwd)
 
@@ -275,7 +273,7 @@ def getBlender(blender_version, blender_zippath, nightly):
     )
     remove = False
     cwd = os.getcwd()
-    if "BLENDER_CACHE" in os.environ.keys():
+    if "BLENDER_CACHE" in os.environ:
         print(f"BLENDER_CACHE environment variable found {os.environ['BLENDER_CACHE']}")
         cache_path = os.path.expanduser(os.environ["BLENDER_CACHE"])
         if not os.path.exists(cache_path):
@@ -311,8 +309,11 @@ def getBlender(blender_version, blender_zippath, nightly):
         _download(blender_zippath, blender_zipfile)
 
     if blender_zipfile.endswith("zip"):
-        z = zipfile.ZipFile(blender_zipfile, "r")
-        zfiles = z.namelist()
+        # Always unpack, a directory left by an interrupted run may be incomplete
+        print(f"Unpacking {blender_zipfile}")
+        with zipfile.ZipFile(blender_zipfile) as zip_archive:
+            zfiles = zip_archive.namelist()
+            zip_archive.extractall()
         zdir = zfiles[0].split("/")[0]
     elif blender_zipfile.endswith("dmg"):
         is_osx_archive = True
@@ -336,25 +337,17 @@ def getBlender(blender_version, blender_zippath, nightly):
         zdir = os.path.join(app_dir, "Contents")
         print("DEBUG: zdir is:", zdir)
         print("DEBUG: is zdir a dir?", os.path.isdir(zdir))
-    elif (
-        blender_zipfile.endswith("tar.bz2")
-        or blender_zipfile.endswith("tar.gz")
-        or blender_zipfile.endswith("tar.xz")
-    ):
-        z = tarfile.open(blender_zipfile)
-        zfiles = z.getnames()
+    elif blender_zipfile.endswith(("tar.bz2", "tar.gz", "tar.xz")):
+        print(f"Unpacking {blender_zipfile}")
+        with tarfile.open(blender_zipfile) as tar_archive:
+            zfiles = tar_archive.getnames()
+            tar_archive.extractall()
         zdir = zfiles[0].split("/")[0]
     else:
         print(
             f"Error, unknown archive extension: {blender_zipfile}. Will not extract it."
         )
-        exit(1)
-
-    if not is_osx_archive:
-        # Always unpack, a directory left by an interrupted run may be incomplete
-        print(f"Unpacking {blender_zipfile}")
-        z.extractall()
-        z.close()
+        sys.exit(1)
 
     if not is_osx_archive:
         # Some non-dmg archives may abnormally contain an OSX release
@@ -385,9 +378,9 @@ def getBlender(blender_version, blender_zippath, nightly):
         print("OSX DETECTED, files in current dir:", os.listdir("."))
         print("OSX DETECTED, files in zdir:", os.listdir(zdir))
         expected_executable_dir = os.path.realpath(os.path.join(zdir, "MacOS"))
-        executable_path = glob(f"{expected_executable_dir}/*lender")
-        if executable_path:
-            executable_path = executable_path[0]
+        executable_paths = glob(f"{expected_executable_dir}/*lender")
+        if executable_paths:
+            executable_path = executable_paths[0]
             print("Blender MacOS executable found at:", executable_path)
             print("Adding executable rights to MacOS blender binary file")
             os.chmod(
@@ -402,11 +395,11 @@ def getBlender(blender_version, blender_zippath, nightly):
                 "Error, Blender MacOS executable not found in directory:",
                 expected_executable_dir,
                 "glob result:",
-                executable_path,
+                executable_paths,
                 "files in target directory:",
                 os.listdir(expected_executable_dir),
             )
-            exit(1)
+            sys.exit(1)
 
         zfiles = []
         for root, directories, filenames in os.walk(zdir):
@@ -430,7 +423,7 @@ def getBlender(blender_version, blender_zippath, nightly):
         print(
             "ERROR, Blender's bundled python executable could not be found within Blender's files"
         )
-        exit(1)
+        sys.exit(1)
 
     # A failure here must stop the run: 'dst' is only created once Blender is ready to be used
     subprocess.run([python, "-m", "ensurepip"], check=True)
@@ -481,7 +474,7 @@ if __name__ == "__main__":
         print(
             "ERROR, do not run this under cygwin, run it under Linux and Windows cmd!!"
         )
-        exit(1)
+        sys.exit(1)
 
     if len(sys.argv) > 1:
         blender_rev = sys.argv[1]

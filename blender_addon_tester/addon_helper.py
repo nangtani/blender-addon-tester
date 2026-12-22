@@ -1,8 +1,7 @@
 import os
 import re
-import sys
 import shutil
-import time
+import sys
 import zipfile
 from pathlib import Path
 from tempfile import gettempdir
@@ -15,52 +14,52 @@ def clean_file(filename):
     :param filename     Path to addon file
     :return None
     """
-    f = open(filename, "r")
-    lines = f.readlines()
-    f.close()
+    with open(filename) as f:
+        lines = f.readlines()
 
     unique_blender = True
 
     trim_code = False
     active_print0 = None
-    f = open(filename, "w")
-    for line in lines:
-        if unique_blender:
-            line2 = line
-            if re.search(r"^\s+else", line) and re.search("else bpy.app.version", line):
-                active_print0 = not (active_print0)
-                line2 = "\n"
+    with open(filename, "w") as f:
+        for line in lines:
+            if unique_blender:
+                line2 = line
+                if re.search(r"^\s+else", line) and re.search(
+                    "else bpy.app.version", line
+                ):
+                    active_print0 = not (active_print0)
+                    line2 = "\n"
 
-            if re.search("endif", line):
-                active_print0 = None
-                trim_code = False
-                line2 = "\n"
+                if re.search("endif", line):
+                    active_print0 = None
+                    trim_code = False
+                    line2 = "\n"
 
-            h = re.search(
-                r"^\s+[el]?if \((\d+), (\d+), (\d+)\) < bpy.app.version", line
-            )
-            if h:
-                current_blender_rev = (
-                    int(h.group(1)),
-                    int(h.group(2)),
-                    int(h.group(3)),
+                h = re.search(
+                    r"^\s+[el]?if \((\d+), (\d+), (\d+)\) < bpy.app.version", line
                 )
-                trim_code = True
-                active_print0 = current_blender_rev <= bpy.app.version
-                line2 = "\n"
+                if h:
+                    current_blender_rev = (
+                        int(h.group(1)),
+                        int(h.group(2)),
+                        int(h.group(3)),
+                    )
+                    trim_code = True
+                    active_print0 = current_blender_rev <= bpy.app.version
+                    line2 = "\n"
 
-            if trim_code:
-                line2 = re.sub("^    ", "", line2)
-            if not active_print0 and not active_print0 == None:
-                line2 = "\n"
-            line = line2
+                if trim_code:
+                    line2 = re.sub("^    ", "", line2)
+                if not active_print0 and active_print0 is not None:
+                    line2 = "\n"
+                line = line2
 
-        #         k = re.search('"blender":\s\(\d+, \d+, \d+\)', line)
-        #         if k:
-        #             line = f'    "blender": {bpy.app.version},\n'
+            #         k = re.search('"blender":\s\(\d+, \d+, \d+\)', line)
+            #         if k:
+            #             line = f'    "blender": {bpy.app.version},\n'
 
-        f.write(line)
-    f.close()
+            f.write(line)
 
 
 def zip_addon(addon: str, addon_dir: str):
@@ -198,16 +197,16 @@ def install_addon(bpy_module: str, zfile: str, addon_dir: str = "local_addon"):
     :param zfile: Zipped addon to import
     """
     # Ensure paths
-    zfile = Path(zfile).resolve()
+    zfile_abs = Path(zfile).resolve()
 
     # 3.6 introduced multiple addon directories
     if bpy.app.version < (3, 6):
         bpy.ops.preferences.addon_install(
-            overwrite=True, target="PREFS", filepath=zfile.as_posix()
+            overwrite=True, target="PREFS", filepath=zfile_abs.as_posix()
         )
     else:
         bpy.ops.preferences.addon_install(
-            overwrite=True, target=addon_dir, filepath=zfile.as_posix()
+            overwrite=True, target=addon_dir, filepath=zfile_abs.as_posix()
         )
 
     bpy.ops.preferences.addon_enable(module=bpy_module)

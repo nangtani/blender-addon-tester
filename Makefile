@@ -3,6 +3,22 @@ dist:
 	rm -rf CHANGELOG.txt build/ dist/ *.egg-info
 	python -m build
 
+# Mypy checks each example on its own, because their file names are the same
+LINT_FILES=$$(git ls-files '*.py' ':!examples/testing-io_scene_obj/io_scene_obj')
+lint:
+	black --check .
+	ruff check .
+	pyflakes ${LINT_FILES}
+	mypy blender_addon_tester scripts tests
+	mypy examples/testing-fake-addon
+	mypy examples/testing-io_scene_obj
+
+format:
+	ruff check --fix .
+	black .
+
+.PHONY: lint format
+
 GIT_TAG?=0.10.0
 VERSION_FILE?=`find . -name version.py`
 release:

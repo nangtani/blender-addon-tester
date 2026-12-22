@@ -1,10 +1,10 @@
 import os
-import sys
-import subprocess
 import re
 import shutil
+import sys
 import zipfile
 from glob import glob
+
 from .get_blender import get_blender_from_suffix
 
 CURRENT_MODULE_DIRECTORY = os.path.abspath(os.path.dirname(__file__))
@@ -14,7 +14,6 @@ BUILTIN_BLENDER_LOAD_TESTS_SCRIPT = os.path.join(
 
 
 def _run_blender_with_python_script(blender, blender_python_script):
-    blender_python_script = blender_python_script
     local_python = CURRENT_MODULE_DIRECTORY
     os.environ["LOCAL_PYTHONPATH"] = local_python
 
@@ -57,7 +56,7 @@ def test_exisiting_addons(blender_revision, addon_path, blender):
 
 
 def run_blender_version_for_addon_with_pytest_suite(
-    addon_path, blender_revision=None, config={}
+    addon_path, blender_revision=None, config=None
 ):
     """
     Run tests for "blender_revision" x "addon" using the builtin "blender_load_pytest.py" script or "custom_blender_load_tests_script"
@@ -71,6 +70,7 @@ def run_blender_version_for_addon_with_pytest_suite(
                     "blender_cache": str: absolute or CWD-relative path to a directory where to download and extract Blender3d releases.
     :return: None, will sys-exit with 1 on failure
     """
+    config = config or {}
     if None == blender_revision:
         blender_revision = "2.82"
         print("No blender_revision given, defaulting to {blender_revision}.")
@@ -109,13 +109,13 @@ def run_blender_version_for_addon_with_pytest_suite(
         blender_executable_root = f"{downloaded_blender_dir}/blender{ext}"
 
     files = glob(blender_executable_root)
-    if not 1 == len(files):
+    if len(files) != 1:
         if len(files) == 0:
-            raise Exception(
+            raise RuntimeError(
                 f"No blenders found in directory {blender_executable_root}: {files}"
             )
         else:
-            raise Exception(
+            raise RuntimeError(
                 f"Too many blenders found in directory {blender_executable_root}: {files}"
             )
 
@@ -133,9 +133,9 @@ def run_blender_version_for_addon_with_pytest_suite(
         "tests",
         "pytest_args",
     ]
-    for c in config.keys():
+    for c in config:
         if not c in config_keys:
-            raise Exception(f"Unknown key for config:\n\t{c}")
+            raise RuntimeError(f"Unknown key for config:\n\t{c}")
 
     if not config["blender_load_tests_script"]:
         test_file = BUILTIN_BLENDER_LOAD_TESTS_SCRIPT

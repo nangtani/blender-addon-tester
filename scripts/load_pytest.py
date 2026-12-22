@@ -11,7 +11,7 @@ except Exception as e:
 
 try:
     sys.path.append(os.environ["LOCAL_PYTHONPATH"])
-    from addon_helper import zip_addon, change_addon_dir, install_addon, cleanup
+    from addon_helper import change_addon_dir, cleanup, install_addon, zip_addon
 except Exception as e:
     print(e)
     sys.exit(1)

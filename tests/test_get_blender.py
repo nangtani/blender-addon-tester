@@ -49,7 +49,7 @@ class Response:
 @pytest.fixture
 def web(monkeypatch):
     """Fake web: a dict of url to page content. Every other url is a 404."""
-    pages = {}
+    pages: dict = {}
     requested = []
 
     def get(url, **kwargs):

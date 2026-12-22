@@ -1,7 +1,7 @@
 import os
-from pathlib import Path
 import sys
 import zipfile
+from pathlib import Path
 
 try:
     import blender_addon_tester as BAT
