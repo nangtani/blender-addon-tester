@@ -1,0 +1,30 @@
+name: Weekly tests
+
+# GitHub disables a workflow that has a schedule after 60 days without repository activity.
+# The schedule is kept out of ci.yml so that this cannot turn off CI for pushes and pull requests.
+on:
+  schedule:
+    - cron: '0 0 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  pypi:
+    name: Released package from PyPI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # No Blender cache here: this is what a new user gets
+      - run: pip install -r requirements.txt
+        working-directory: examples/testing-fake-addon
+      - run: python test_addon_blender.py fake_addon 5.3
+        working-directory: examples/testing-fake-addon

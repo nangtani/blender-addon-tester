@@ -1,5 +1,5 @@
-![Github Actions pypi.org nightly tests](https://github.com/nangtani/blender-addon-tester/workflows/test-fake-addon-example-from-github-pip-nightly/badge.svg)
-![Github Actions local Python wheel tests](https://github.com/nangtani/blender-addon-tester/workflows/test-fake-addon-example-from-local-wheel/badge.svg)
+[![CI](https://github.com/nangtani/blender-addon-tester/actions/workflows/ci.yml/badge.svg)](https://github.com/nangtani/blender-addon-tester/actions/workflows/ci.yml)
+[![Weekly tests](https://github.com/nangtani/blender-addon-tester/actions/workflows/weekly.yml/badge.svg)](https://github.com/nangtani/blender-addon-tester/actions/workflows/weekly.yml)
 [![codecov](https://codecov.io/gh/nangtani/blender-addon-tester/branch/master/graph/badge.svg)](https://codecov.io/gh/nangtani/blender-addon-tester)
 
 # blender-addon-tester
@@ -14,7 +14,7 @@ But over time as Blender releases new versions, the Blender API changes, leading
 Currently there's no native testing environment that:  
 * Allows an addon to be tested against multiple versions of blender and multiple OSs (ubuntu, windows and macosx)
 * Used an industry standard of testing, i.e. `pytest`
-* Plugs into a continuous integration tool, i.e. Github Actions, Travis CI
+* Plugs into a continuous integration tool, i.e. Github Actions
 * Ability to test a passing addon against the nightly builds, to catch API breaks as close to when they happen
 * Code coverage of the addon. Used to assess comprehensiveness of the tests.
 
@@ -27,7 +27,7 @@ This python module allows command line `pytest`ing to be performed on different 
 
 Once the addon has been completed and the tests have been written, they are checked in to github.   
 They can be run against a continuous integration tool.   
-There's currently support for both Github Actions and Travis CI.    
+This repo is tested with Github Actions, see `.github/workflows/ci.yml` for an example.    
 
 ## Usage
 
@@ -104,6 +104,15 @@ However it is better to use this module with an addon in a different repo.  Chec
 - [gmic-blender](https://github.com/myselfhimself/gmic-blender)
 
 ## Releases
+### v0.12.1
+- Fixed pytest not being installed into Blender on a clean machine, #37
+- The newest patch release is now used, i.e. 4.5.18 and not 4.5.9
+- Fixed the ARM build being downloaded on x64 Windows
+- Fixed Blender not being found on macOS
+- Works on Python 3.12 and later
+- Downloads are checked against Blender's published checksums, and fall back to download.blender.org if the mirror is down
+- The cache directory is named after the exact Blender version, so older cached copies can be deleted
+
 ### v0.10
 - Add support for 3.4
 - Add support for 3.5
